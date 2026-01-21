@@ -3,7 +3,11 @@
 
 XmlModel::XmlModel(QByteArray *data) {
     if (data) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        (void)m_doc.setContent(*data);
+#else
         m_doc.setContent(*data);
+#endif
         initModel();
     }
 }
@@ -11,7 +15,11 @@ XmlModel::XmlModel(QByteArray *data) {
 void XmlModel::setXMLData(QByteArray *data) {
     if (data) {
         beginResetModel();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        (void)m_doc.setContent(*data);
+#else
         m_doc.setContent(*data);
+#endif
         initModel();
         endResetModel();
     }

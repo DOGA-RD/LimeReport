@@ -80,7 +80,12 @@ bool XMLWriter::setContent(QString fileName)
 {
     QFile xmlFile(fileName);
     if (xmlFile.open(QFile::ReadOnly)){
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        QDomDocument::ParseResult result = m_doc->setContent(&xmlFile);
+        return ! result.errorMessage.isEmpty() ? false : true;
+#else
         return m_doc->setContent(&xmlFile);
+#endif
     }
     return false;
 }
