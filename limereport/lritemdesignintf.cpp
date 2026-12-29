@@ -47,6 +47,21 @@ ItemDesignIntf::ItemDesignIntf(const QString &xmlTypeName, QObject* owner, QGrap
     initFlags();
 }
 
+void ItemDesignIntf::copyPropertiesTo(BaseDesignIntf* target)
+{
+    copyBasePropertiesTo(target);
+    copyItemBasePropertiesTo(target);
+    copyUnhandledPropertiesTo(target, &ItemDesignIntf::staticMetaObject);
+}
+
+void ItemDesignIntf::copyItemBasePropertiesTo(BaseDesignIntf* target)
+{
+    ItemDesignIntf* itemTarget = static_cast<ItemDesignIntf*>(target);
+    itemTarget->setItemLocation(itemLocation());
+    itemTarget->setStretchToMaxHeight(stretchToMaxHeight());
+    itemTarget->setItemAlign(itemAlign());
+}
+
 void ItemDesignIntf::setItemLocation(LocationType location)
 {
 

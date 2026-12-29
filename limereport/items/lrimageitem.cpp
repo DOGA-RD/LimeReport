@@ -60,6 +60,27 @@ BaseDesignIntf *ImageItem::createSameTypeItem(QObject *owner, QGraphicsItem *par
     return result;
 }
 
+void ImageItem::copyPropertiesTo(BaseDesignIntf* target)
+{
+    copyBasePropertiesTo(target);
+    copyItemBasePropertiesTo(target);
+    ImageItem* imageTarget = static_cast<ImageItem*>(target);
+    imageTarget->setImage(image());
+    imageTarget->setOpacity(opacity());
+    imageTarget->setDatasource(datasource());
+    imageTarget->setField(field());
+    imageTarget->setFormat(format());
+    imageTarget->setAutoSize(autoSize());
+    imageTarget->setScale(scale());
+    imageTarget->setKeepAspectRatio(keepAspectRatio());
+    imageTarget->setCenter(center());
+    imageTarget->setResourcePath(resourcePath());
+    imageTarget->setVariable(variable());
+    imageTarget->setWatermark(isWatermark());
+    imageTarget->setUseExternalPainter(useExternalPainter());
+    copyUnhandledPropertiesTo(target, &ImageItem::staticMetaObject);
+}
+
 void ImageItem::loadPictureFromVariant(QVariant& data){
     //TODO: Migrate to QMetaType
     if (data.isValid()){

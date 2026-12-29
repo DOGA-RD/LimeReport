@@ -1559,12 +1559,37 @@ BaseDesignIntf *BaseDesignIntf::cloneItemWOChild(ItemMode mode, QObject *owner, 
     clone->setItemMode(mode);
     clone->objectLoadStarted();
     clone->setReportSettings(this->reportSettings());
-    for (int i = 0; i < clone->metaObject()->propertyCount(); i++) {
-        if (clone->metaObject()->property(i).isWritable())
-            clone->setProperty(clone->metaObject()->property(i).name(), property(clone->metaObject()->property(i).name()));
-    }
+    copyPropertiesTo(clone);
     clone->objectLoadFinished();
     return clone;
+}
+
+void BaseDesignIntf::copyPropertiesTo(BaseDesignIntf* target)
+{
+    copyBasePropertiesTo(target);
+    copyUnhandledPropertiesTo(target, &BaseDesignIntf::staticMetaObject);
+}
+
+void BaseDesignIntf::copyBasePropertiesTo(BaseDesignIntf* target)
+{
+    target->setGeometryProperty(geometry());
+    target->setZValueProperty(zValue());
+    target->setBorderLinesFlags(borderLines());
+    target->setParentReportItem(parentReportItemName());
+    target->setBorderLineSize(borderLineSize());
+    target->setItemVisible(isVisible());
+    target->setBorderColor(borderColor());
+    target->setGeometryLocked(isGeometryLocked());
+}
+
+void BaseDesignIntf::copyUnhandledPropertiesTo(BaseDesignIntf* target, const QMetaObject* handledMeta)
+{
+    const QMetaObject* meta = metaObject();
+    for (int i = handledMeta->propertyCount(); i < meta->propertyCount(); i++) {
+        const QMetaProperty prop = meta->property(i);
+        if (prop.isWritable() && prop.isReadable())
+            prop.write(target, prop.read(this));
+    }
 }
 
 void BaseDesignIntf::initFromItem(BaseDesignIntf *source)

@@ -102,6 +102,7 @@ public:
     QString fileFilter() const;
 protected:
     BaseDesignIntf* createSameTypeItem(QObject *owner, QGraphicsItem *parent);
+    void copyPropertiesTo(BaseDesignIntf* target) override;
     void updateItemSize(DataSourceManager *dataManager, RenderPass pass, int maxHeight);
     bool isNeedUpdateSize(RenderPass) const;
     bool drawDesignBorders() const {return m_picture.isNull();}

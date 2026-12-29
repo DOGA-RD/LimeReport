@@ -991,6 +991,44 @@ BaseDesignIntf *TextItem::createSameTypeItem(QObject *owner, QGraphicsItem *pare
     return new TextItem(owner,parent);
 }
 
+void TextItem::copyPropertiesTo(BaseDesignIntf* target)
+{
+    copyBasePropertiesTo(target);
+    copyItemBasePropertiesTo(target);
+    TextItem* textTarget = static_cast<TextItem*>(target);
+    textTarget->setContent(content());
+    textTarget->setMarginSize(marginSize());
+    textTarget->setAlignment(alignment());
+    textTarget->setAutoWidth(autoWidth());
+    textTarget->setAutoHeight(autoHeight());
+    textTarget->setTextItemFont(font());
+    textTarget->setBackgroundOpacity(opacity());
+    textTarget->setBackgroundModeProperty(backgroundMode());
+    textTarget->setBackgroundColorProperty(backgroundColor());
+    textTarget->setFontColorProperty(fontColor());
+    textTarget->setAngle(angle());
+    textTarget->setForegroundOpacity(foregroundOpacity());
+    textTarget->setUnderlines(underlines());
+    textTarget->setAdaptFontToSize(adaptFontToSize());
+    textTarget->setTrimValue(trimValue());
+    textTarget->setLineSpacing(lineSpacing());
+    textTarget->setUnderlineLineSize(underlineLineSize());
+    textTarget->setAllowHTML(allowHTML());
+    textTarget->setAllowHTMLInFields(allowHTMLInFields());
+    textTarget->setFormat(format());
+    textTarget->setValueType(valueType());
+    textTarget->setFollowTo(followTo());
+    textTarget->setBackgroundBrushStyle(backgroundBrushStyle());
+    textTarget->setTextIndent(textIndent());
+    textTarget->setTextLayoutDirection(textLayoutDirection());
+    textTarget->setFillInSecondPass(fillInSecondPass());
+    textTarget->setWatermark(isWatermark());
+    textTarget->setReplaceCarriageReturns(isReplaceCarriageReturns());
+    textTarget->setHideIfEmpty(hideIfEmpty());
+    textTarget->setFontLetterSpacing(fontLetterSpacing());
+    copyUnhandledPropertiesTo(target, &TextItem::staticMetaObject);
+}
+
 BaseDesignIntf *TextItem::cloneEmpty(int height, QObject *owner, QGraphicsItem *parent)
 {
     TextItem* empty=dynamic_cast<TextItem*>(cloneItem(itemMode(),owner,parent));

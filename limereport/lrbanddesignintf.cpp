@@ -249,6 +249,24 @@ bool BandDesignIntf::isNeedUpdateSize(RenderPass pass) const{
     return false;
 }
 
+void BandDesignIntf::copyPropertiesTo(BaseDesignIntf* target)
+{
+    copyBasePropertiesTo(target);
+    BandDesignIntf* bandTarget = static_cast<BandDesignIntf*>(target);
+    bandTarget->setAutoHeight(autoHeight());
+    bandTarget->setBandIndex(bandIndex());
+    bandTarget->setKeepBottomSpace(keepBottomSpace());
+    bandTarget->setKeepTopSpace(keepTopSpace());
+    bandTarget->setParentBandName(parentBandName());
+    bandTarget->setBackgroundColor(backgroundColor());
+    bandTarget->setBackgroundBrushStyle(backgroundBrushStyle());
+    bandTarget->setPrintIfEmpty(printIfEmpty());
+    bandTarget->setBackgroundModeProperty(backgroundMode());
+    bandTarget->setBackgroundOpacity(opacity());
+    bandTarget->setShiftItems(shiftItems());
+    copyUnhandledPropertiesTo(target, &BandDesignIntf::staticMetaObject);
+}
+
 void BandDesignIntf::copyBandAttributes(BandDesignIntf *source)
 {
     this->copyBookmarks(source);

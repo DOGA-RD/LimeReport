@@ -59,6 +59,8 @@ signals:
 protected:
     QGraphicsItem* bandByPos();
     virtual void initFlags();
+    void copyPropertiesTo(BaseDesignIntf* target) override;
+    void copyItemBasePropertiesTo(BaseDesignIntf* target);
 private:
     LocationType m_itemLocation;
     bool m_stretchToMaxHeight;

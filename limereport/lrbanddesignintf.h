@@ -277,6 +277,7 @@ signals:
     void preparedForRender();
     void bandRegistred();
 protected:
+    void copyPropertiesTo(BaseDesignIntf* target) override;
     void  trimToMaxHeight(int maxHeight);
     void  setBandTypeText(const QString& value);
     QString bandTypeText(){return m_bandTypeText;}

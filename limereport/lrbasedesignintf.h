@@ -359,6 +359,9 @@ protected:
     virtual QVariant itemChange(GraphicsItemChange change, const QVariant &value);
     virtual void childAddedEvent(BaseDesignIntf* child);
     virtual void parentChangedEvent(BaseDesignIntf*);
+    virtual void copyPropertiesTo(BaseDesignIntf* target);
+    void copyBasePropertiesTo(BaseDesignIntf* target);
+    void copyUnhandledPropertiesTo(BaseDesignIntf* target, const QMetaObject* handledMeta);
     void restoreLinks();
     virtual void restoreLinksEvent(){}
 

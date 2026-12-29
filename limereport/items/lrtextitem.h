@@ -188,6 +188,7 @@ public:
     void setFontLetterSpacing(int fontLetterSpacing);
 
 protected:
+    void copyPropertiesTo(BaseDesignIntf* target) override;
     void updateLayout();
     bool isNeedExpandContent() const;
     QString replaceBR(QString text) const;
