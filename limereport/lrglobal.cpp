@@ -99,25 +99,28 @@ QRegularExpression getRegEx(QString expression){
     return QRegularExpression(expression, QRegularExpression::DotMatchesEverythingOption);
 }
 QRegularExpression getVariableRegEx(){
-    return QRegularExpression(
+    static const QRegularExpression rx(
                 Const::VARIABLE_RX,
                 QRegularExpression::DotMatchesEverythingOption |
                 QRegularExpression::CaseInsensitiveOption
            );
+    return rx;
 }
 QRegularExpression getFieldRegEx(){
-    return QRegularExpression(
+    static const QRegularExpression rx(
                 Const::FIELD_RX,
                 QRegularExpression::DotMatchesEverythingOption |
                 QRegularExpression::CaseInsensitiveOption
            );
+    return rx;
 }
 QRegularExpression getScriptRegEx(){
-    return QRegularExpression(
+    static const QRegularExpression rx(
                 Const::SCRIPT_RX,
                 QRegularExpression::DotMatchesEverythingOption |
                 QRegularExpression::CaseInsensitiveOption
            );
+    return rx;
 }
 QRegularExpression getGroupFunctionRegEx(QString functionName){
     return QRegularExpression(

@@ -29,6 +29,7 @@
  ****************************************************************************/
 #include "lrscriptenginemanager.h"
 
+#include <QCache>
 #include <QDate>
 #include <QStringList>
 #include <QUuid>
@@ -354,6 +355,8 @@ void ScriptEngineManager::setDataManager(DataSourceManager *dataManager){
 
 QString ScriptEngineManager::expandUserVariables(QString context, RenderPass /* pass */, ExpandType expandType, QVariant &varValue)
 {
+    if (!context.contains(QStringLiteral("$v"), Qt::CaseInsensitive))
+        return context;
 #if (QT_VERSION < QT_VERSION_CHECK(5, 15, 1))
     QRegExp rx(Const::VARIABLE_RX);
     if (context.contains(rx)){
@@ -452,6 +455,8 @@ QString ScriptEngineManager::expandUserVariables(QString context, RenderPass /* 
 
 QString ScriptEngineManager::expandDataFields(QString context, ExpandType expandType, QVariant &varValue, QObject *reportItem)
 {
+    if (!context.contains(QStringLiteral("$d"), Qt::CaseInsensitive))
+        return context;
 #if (QT_VERSION < QT_VERSION_CHECK(5, 15, 1))
     QRegExp rx(Const::FIELD_RX);
 
@@ -576,20 +581,36 @@ QString ScriptEngineManager::expandDataFields(QString context, ExpandType expand
 
 QString ScriptEngineManager::expandScripts(QString context, QVariant& varValue, QObject *reportItem)
 {
+    if (!context.contains(QStringLiteral("$s"), Qt::CaseInsensitive))
+        return context;
 #if (QT_VERSION < QT_VERSION_CHECK(5, 15, 1))
     QRegExp rx(Const::SCRIPT_RX);
-
-    if (context.contains(rx)){
+    if (!context.contains(rx))
+        return context;
 #else
     QRegularExpression rx = getScriptRegEx();
-    if(context.contains(rx)){
+    if (!context.contains(rx))
+        return context;
 #endif
-
-        if (ScriptEngineManager::instance().dataManager() != dataManager())
-            ScriptEngineManager::instance().setDataManager(dataManager());
-
-        ScriptEngineType* se = ScriptEngineManager::instance().scriptEngine();
-
+    ScriptNode::Ptr scriptTree;
+    {
+        static QCache<QString, ScriptNode::Ptr> scriptTreeCache(512);
+        ScriptNode::Ptr* cached = scriptTreeCache.object(context);
+        if (cached){
+            scriptTree = *cached;
+        } else {
+            ScriptExtractor scriptExtractor(context);
+            if (scriptExtractor.parse()){
+                scriptTree = scriptExtractor.scriptTree();
+                scriptTreeCache.insert(context, new ScriptNode::Ptr(scriptTree));
+            }
+        }
+    }
+    if (scriptTree){
+        ScriptEngineManager& manager = ScriptEngineManager::instance();
+        if (manager.dataManager() != dataManager())
+            manager.setDataManager(dataManager());
+        ScriptEngineType* se = manager.scriptEngine();
         if (reportItem){
             ScriptValueType svThis;
 #ifdef USE_QJSENGINE
@@ -605,12 +626,7 @@ QString ScriptEngineManager::expandScripts(QString context, QVariant& varValue, 
             }
 #endif
         }
-
-        ScriptExtractor scriptExtractor(context);
-        if (scriptExtractor.parse()){
-            context = replaceScripts(context, varValue, reportItem, se, scriptExtractor.scriptTree());
-        }
-
+        context = replaceScripts(context, varValue, reportItem, se, scriptTree);
     }
     return context;
 }
