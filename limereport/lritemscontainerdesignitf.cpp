@@ -27,24 +27,26 @@ qreal Segment::intersectValue(Segment value)
     return 0;
 }
 
-bool itemSortContainerLessThen(const PItemSortContainer c1, const PItemSortContainer c2)
+bool itemSortContainerLessThen(const ItemSortContainer& c1, const ItemSortContainer& c2)
 {
-    VSegment vS1(c1->m_rect),vS2(c2->m_rect);
-    HSegment hS1(c1->m_rect),hS2(c2->m_rect);
+    VSegment vS1(c1.m_rect),vS2(c2.m_rect);
+    HSegment hS1(c1.m_rect),hS2(c2.m_rect);
     if (vS1.intersectValue(vS2)>hS1.intersectValue(hS2))
-        return c1->m_rect.x()<c2->m_rect.x();
-    else return c1->m_rect.y()<c2->m_rect.y();
+        return c1.m_rect.x()<c2.m_rect.x();
+    else return c1.m_rect.y()<c2.m_rect.y();
 }
 
 void ItemsContainerDesignInft::snapshotItemsLayout(SnapshotType type)
 {
     m_containerItems.clear();
-    foreach(BaseDesignIntf *childItem, childBaseItems()){
+    const QList<BaseDesignIntf*> items = childBaseItems();
+    m_containerItems.reserve(items.count());
+    foreach(BaseDesignIntf *childItem, items){
         if (type == IgnoreBands){
             if (!dynamic_cast<BandDesignIntf*>(childItem))
-                m_containerItems.append(PItemSortContainer(new ItemSortContainer(childItem)));
+                m_containerItems.append(ItemSortContainer(childItem));
         } else
-            m_containerItems.append(PItemSortContainer(new ItemSortContainer(childItem)));
+            m_containerItems.append(ItemSortContainer(childItem));
     }
     std::sort(m_containerItems.begin(),m_containerItems.end(),itemSortContainerLessThen);
 }
@@ -53,9 +55,10 @@ void ItemsContainerDesignInft::arrangeSubItems(RenderPass pass, DataSourceManage
 {
     bool needArrage=(type==Force);
 
-    foreach (PItemSortContainer item, m_containerItems) {
-        if (item->m_item->isNeedUpdateSize(pass)){
-            item->m_item->updateItemSize(dataManager, pass);
+    for (int i = 0; i < m_containerItems.count(); ++i) {
+        ItemSortContainer& item = m_containerItems[i];
+        if (item.m_item->isNeedUpdateSize(pass)){
+            item.m_item->updateItemSize(dataManager, pass);
             needArrage=true;
         }
     }
@@ -63,19 +66,19 @@ void ItemsContainerDesignInft::arrangeSubItems(RenderPass pass, DataSourceManage
     if (needArrage){
         for (int i=0;i<m_containerItems.count();i++){
             for (int j=i;j<m_containerItems.count();j++){
-                if ((i!=j) && (m_containerItems[i]->m_item->collidesWithItem(m_containerItems[j]->m_item))){
-                    HSegment hS1(m_containerItems[j]->m_rect),hS2(m_containerItems[i]->m_rect);
-                    VSegment vS1(m_containerItems[j]->m_rect),vS2(m_containerItems[i]->m_rect);
-                    if (m_containerItems[i]->m_rect.bottom()<m_containerItems[i]->m_item->geometry().bottom()){
+                if ((i!=j) && (m_containerItems[i].m_item->collidesWithItem(m_containerItems[j].m_item))){
+                    HSegment hS1(m_containerItems[j].m_rect),hS2(m_containerItems[i].m_rect);
+                    VSegment vS1(m_containerItems[j].m_rect),vS2(m_containerItems[i].m_rect);
+                    if (m_containerItems[i].m_rect.bottom()<m_containerItems[i].m_item->geometry().bottom()){
                        if (hS1.intersectValue(hS2)>vS1.intersectValue(vS2))
-                           m_containerItems[j]->m_item->setY(m_containerItems[i]->m_item->y()+m_containerItems[i]->m_item->height()
-                                                      +m_containerItems[j]->m_rect.top()-m_containerItems[i]->m_rect.bottom());
+                           m_containerItems[j].m_item->setY(m_containerItems[i].m_item->y()+m_containerItems[i].m_item->height()
+                                                      +m_containerItems[j].m_rect.top()-m_containerItems[i].m_rect.bottom());
 
                     }
-                    if (m_containerItems[i]->m_rect.right()<m_containerItems[i]->m_item->geometry().right()){
+                    if (m_containerItems[i].m_rect.right()<m_containerItems[i].m_item->geometry().right()){
                        if (vS1.intersectValue(vS2)>hS1.intersectValue(hS2))
-                       m_containerItems[j]->m_item->setX(m_containerItems[i]->m_item->geometry().right()+
-                                                  (m_containerItems[j]->m_rect.x()-m_containerItems[i]->m_rect.right()));
+                       m_containerItems[j].m_item->setX(m_containerItems[i].m_item->geometry().right()+
+                                                  (m_containerItems[j].m_rect.x()-m_containerItems[i].m_rect.right()));
                     }
                 }
             }

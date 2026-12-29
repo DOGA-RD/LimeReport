@@ -233,6 +233,7 @@ private:
     Qt::LayoutDirection m_textLayoutDirection;
     bool m_hideIfEmpty;
     int m_fontLetterSpacing;
+    bool m_needExpandContent;
 };
 
 }

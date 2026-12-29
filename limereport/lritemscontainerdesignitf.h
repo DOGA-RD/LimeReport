@@ -35,7 +35,7 @@ struct ItemSortContainer {
 };
 
 typedef QSharedPointer< ItemSortContainer > PItemSortContainer;
-bool itemSortContainerLessThen(const PItemSortContainer c1, const PItemSortContainer c2);
+bool itemSortContainerLessThen(const ItemSortContainer& c1, const ItemSortContainer& c2);
 
 class ItemsContainerDesignInft : public BookmarkContainerDesignIntf{
     Q_OBJECT
@@ -50,7 +50,7 @@ protected:
   qreal findMaxHeight() const;
   qreal findMinTop() const;
 private:
-  QVector<PItemSortContainer> m_containerItems;
+  QVector<ItemSortContainer> m_containerItems;
 
 };
 

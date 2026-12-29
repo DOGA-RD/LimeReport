@@ -289,6 +289,7 @@ void TextItem::Init()
     m_underlineLineSize = 1;
     m_lineSpacing = 1;
     m_valueType = Default;
+    m_needExpandContent = false;
 }
 
 void TextItem::setContent(const QString &value)
@@ -297,6 +298,16 @@ void TextItem::setContent(const QString &value)
         QString oldValue = m_strText;
 
         m_strText = value;
+        m_needExpandContent = false;
+        if (m_strText.contains(QLatin1Char('{'))){
+#if (QT_VERSION < QT_VERSION_CHECK(5, 15, 1))
+            QRegExp rx("$*\\{[^{]*\\}");
+            m_needExpandContent = m_strText.contains(rx);
+#else
+            static const QRegularExpression rx(QStringLiteral("\\$*\\{[^{]*\\}"));
+            m_needExpandContent = m_strText.contains(rx);
+#endif
+        }
 
         if (!isLoading()){
             if (autoHeight() || autoWidth() || hasFollower())
@@ -333,7 +344,7 @@ void TextItem::updateItemSize(DataSourceManager* dataManager, RenderPass pass, i
         }
     }
     BaseDesignIntf::updateItemSize(dataManager, pass, maxHeight);
-    if (isEmpty() && hideIfEmpty()) setVisible(false);
+    if (hideIfEmpty() && isEmpty()) setVisible(false);
 }
 
 void TextItem::updateLayout()
@@ -353,16 +364,8 @@ void TextItem::updateLayout()
 }
 
 bool TextItem::isNeedExpandContent() const
-{   
-#if (QT_VERSION < QT_VERSION_CHECK(5, 15, 1))
-    QRegExp rx("$*\\{[^{]*\\}");
-#else
-    bool result = false;
-    QRegularExpression rx("\\$*\\{[^{]*\\}");
-    result = content().contains(rx) || isContentBackedUp();
-    return result;
-#endif
-    return content().contains(rx) || isContentBackedUp();
+{
+    return isContentBackedUp() || m_needExpandContent;
 }
 
 QString TextItem::replaceBR(QString text) const
@@ -805,14 +808,17 @@ bool TextItem::isNeedUpdateSize(RenderPass pass) const
 {
     Q_UNUSED(pass)
 
+    const bool needExpand = isNeedExpandContent();
     if ((autoHeight() || autoWidth()) || hasFollower()){
         initTextSizes();
     }
 
+    if (needExpand)
+        return true;
+
     bool res =  (m_textSize.height()>geometry().height()&&autoHeight()) ||
                 (m_textSize.width()>geometry().width()&&autoWidth()) ||
-                 m_follower ||
-                isNeedExpandContent();
+                 m_follower;
     return res;
 }
 
@@ -832,15 +838,17 @@ void TextItem::setAlignment(Qt::Alignment value)
 void TextItem::expandContent(DataSourceManager* dataManager, RenderPass pass)
 {
     QString context=content();
-    foreach (QString variableName, dataManager->variableNamesByRenderPass(SecondPass)) {
+    if (pass == FirstPass && context.contains(QStringLiteral("$V"))){
+        foreach (QString variableName, dataManager->variableNamesByRenderPass(SecondPass)) {
 #if (QT_VERSION < QT_VERSION_CHECK(5, 15, 1))
-        QRegExp rx(QString(Const::NAMED_VARIABLE_RX).arg(variableName));
+            QRegExp rx(QString(Const::NAMED_VARIABLE_RX).arg(variableName));
 #else
-        QRegularExpression rx = getNamedVariableRegEx(variableName);
+            QRegularExpression rx = getNamedVariableRegEx(variableName);
 #endif
-        if (context.contains(rx) && pass == FirstPass){
-            backupContent();
-            break;
+            if (context.contains(rx)){
+                backupContent();
+                break;
+            }
         }
     }
 
