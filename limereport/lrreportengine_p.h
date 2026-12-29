@@ -34,6 +34,7 @@
 #include <QSharedPointer>
 #include <QMainWindow>
 #include <QLocale>
+#include <QPageLayout>
 #include "lrreportengine.h"
 #include "lrcollection.h"
 #include "lrglobal.h"
@@ -47,6 +48,7 @@
 #include "lrreportdesignwindowintrerface.h"
 
 class QFileSystemWatcher;
+class QPdfWriter;
 
 
 namespace LimeReport{
@@ -119,15 +121,23 @@ public:
 class PrintProcessor{
 public:
     explicit PrintProcessor(QPrinter* printer);
+    explicit PrintProcessor(QPdfWriter* writer);
     ~PrintProcessor(){ if (m_painter) delete m_painter;}
     bool printPage(LimeReport::PageItemDesignIntf::Ptr page);
 private:
     void initPrinter(PageItemDesignIntf* page);
+    bool printPrinterPage(LimeReport::PageItemDesignIntf::Ptr page);
+    bool renderPrinterPage(LimeReport::PageItemDesignIntf::Ptr page);
+    bool printPdfPage(LimeReport::PageItemDesignIntf::Ptr page);
+    bool renderPdfPage(LimeReport::PageItemDesignIntf::Ptr page);
+    void initPdfWriter(PageItemDesignIntf* page);
 private:
     QPrinter* m_printer;
+    QPdfWriter* m_pdfWriter;
     QPainter* m_painter;
     LimeReport::PageDesignIntf m_renderPage;
     bool m_firstPage;
+    QPageLayout m_pdfLayout;
 };
 
 class ReportEnginePrivate : public QObject,
@@ -149,6 +159,7 @@ class ReportEnginePrivate : public QObject,
     friend class PreviewReportWidget;
 public:
     bool printPages(ReportPages pages, QPrinter *printer);
+    bool printPagesToPdf(ReportPages pages, QPdfWriter *writer);
     void printPages(ReportPages pages, QMap<QString,QPrinter*>printers, bool printToAllPrinters = false);
     Q_INVOKABLE QStringList aviableReportTranslations();
     Q_INVOKABLE void setReportTranslation(const QString& languageName);
@@ -287,6 +298,7 @@ protected:
     PageDesignIntf* createPage(const QString& pageName="", bool preview = false);
     bool showPreviewWindow(ReportPages pages, PreviewHints hints, QPrinter *printer);
     void internalPrintPages(ReportPages pages, QPrinter &printer);
+    QPrinter* ensurePrinter();
 protected slots:
     void    slotDataSourceCollectionLoaded(const QString& collectionName);
 private slots:

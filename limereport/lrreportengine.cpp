@@ -28,6 +28,7 @@
  *   GNU General Public License for more details.                          *
  ****************************************************************************/
 #include <QPrinter>
+#include <QPdfWriter>
 #include <QPrintDialog>
 #include <QPrinterInfo>
 #include <QMessageBox>
@@ -82,7 +83,7 @@ QSettings* ReportEngine::m_settings = 0;
 
 ReportEnginePrivate::ReportEnginePrivate(QObject *parent) :
     QObject(parent), m_preparedPagesManager(new PreparedPages(&m_preparedPages)), m_fileName(""), m_settings(0), m_ownedSettings(false),
-    m_printer(new QPrinter(QPrinter::HighResolution)), m_printerSelected(false),
+    m_printerSelected(false),
     m_showProgressDialog(true), m_reportName(""), m_activePreview(0),
     m_previewWindowIcon(":/report/images/logo32"), m_previewWindowTitle(tr("Preview")),
     m_reportRendering(false), m_resultIsEditable(true), m_passPhrase("HjccbzHjlbyfCkjy"),
@@ -273,20 +274,21 @@ void ReportEnginePrivate::clearReport()
 
 bool ReportEnginePrivate::printPages(ReportPages pages, QPrinter *printer)
 {
+    QPrinter *defaultPrinter = printer ? 0 : ensurePrinter();
     if (!printer&&!m_printerSelected){
         QPrinterInfo pi;
         if (!pi.defaultPrinter().isNull())
 #if QT_VERSION >= 0x050300
-        m_printer.data()->setPrinterName(pi.defaultPrinterName());
+        defaultPrinter->setPrinterName(pi.defaultPrinterName());
 #else
-        m_printer.data()->setPrinterName(pi.defaultPrinter().printerName());
+        defaultPrinter->setPrinterName(pi.defaultPrinter().printerName());
 #endif
-        QPrintDialog dialog(m_printer.data(),QApplication::activeWindow());
+        QPrintDialog dialog(defaultPrinter,QApplication::activeWindow());
         m_printerSelected = dialog.exec()!=QDialog::Rejected;
     }
     if (!printer&&!m_printerSelected) return false;
 
-    printer =(printer)?printer:m_printer.data();
+    printer =(printer)?printer:defaultPrinter;
     if (printer&&printer->isValid()){
         try{
             if (pages.count()>0){
@@ -300,6 +302,48 @@ bool ReportEnginePrivate::printPages(ReportPages pages, QPrinter *printer)
         }
         return true;
     } else return false;
+}
+
+QPrinter *ReportEnginePrivate::ensurePrinter()
+{
+    if (!m_printer)
+        m_printer.reset(new QPrinter(QPrinter::HighResolution));
+    return m_printer.data();
+}
+
+bool ReportEnginePrivate::printPagesToPdf(ReportPages pages, QPdfWriter *writer)
+{
+    if (!writer)
+        return false;
+    bool success = true;
+    if (!pages.isEmpty()) {
+        bool printingInProgress = false;
+        try{
+            m_cancelPrinting = false;
+            emit printingStarted(pages.size());
+            printingInProgress = true;
+            PrintProcessor processor(writer);
+            int currentPage = 1;
+            foreach(PageItemDesignIntf::Ptr page, pages){
+                if (!m_cancelPrinting) {
+                    if (!processor.printPage(page)) {
+                        saveError(tr("Failed to print page %1 to PDF").arg(currentPage));
+                        success = false;
+                        break;
+                    }
+                    emit pagePrintingFinished(currentPage);
+                    QApplication::processEvents();
+                }
+                currentPage++;
+            }
+        } catch(ReportError &exception){
+            saveError(exception.what());
+            success = false;
+        }
+        if (printingInProgress)
+            emit printingFinished();
+    }
+    return success;
 }
 
 void ReportEnginePrivate::internalPrintPages(ReportPages pages, QPrinter &printer)
@@ -390,20 +434,21 @@ void ReportEnginePrivate::setReportTranslation(const QString &languageName)
 
 bool ReportEnginePrivate::printReport(QPrinter* printer)
 {
+    QPrinter *defaultPrinter = printer ? 0 : ensurePrinter();
     if (!printer&&!m_printerSelected){
         QPrinterInfo pi;
         if (!pi.defaultPrinter().isNull())
 #if QT_VERSION >= 0x050300
-            m_printer.data()->setPrinterName(pi.defaultPrinterName());
+            defaultPrinter->setPrinterName(pi.defaultPrinterName());
 #else
-            m_printer.data()->setPrinterName(pi.defaultPrinter().printerName());
+            defaultPrinter->setPrinterName(pi.defaultPrinter().printerName());
 #endif
-        QPrintDialog dialog(m_printer.data(),QApplication::activeWindow());
+        QPrintDialog dialog(defaultPrinter,QApplication::activeWindow());
         m_printerSelected = dialog.exec()!=QDialog::Rejected;
     }
     if (!printer&&!m_printerSelected) return false;
 
-    printer =(printer)?printer:m_printer.data();
+    printer =(printer)?printer:defaultPrinter;
     if (printer&&printer->isValid()){
         try{
             bool designTime = dataManager()->designTime();
@@ -1811,20 +1856,56 @@ ScriptEngineManager*LimeReport::ReportEnginePrivate::scriptManager(){
     return &ScriptEngineManager::instance();
 }
 
+namespace {
+
+void restoreRenderedPage(PageDesignIntf& renderPage, PageDesignIntf* backupPage,
+                         const PageItemDesignIntf::Ptr& page, const QPointF& backupPos)
+{
+    page->setPos(backupPos);
+    renderPage.removePageItem(page);
+    if (backupPage)
+        backupPage->reactivatePageItem(page);
+}
+
+}
+
 PrintProcessor::PrintProcessor(QPrinter* printer)
-    : m_printer(printer), m_painter(0), m_firstPage(true)
+    : m_printer(printer), m_pdfWriter(0), m_painter(0), m_firstPage(true), m_pdfLayout()
 {m_renderPage.setItemMode(PrintMode);}
 
+PrintProcessor::PrintProcessor(QPdfWriter* writer)
+    : m_printer(0), m_pdfWriter(writer), m_painter(0), m_firstPage(true), m_pdfLayout(writer->pageLayout())
+{m_renderPage.setItemMode(PrintMode);}
 
 bool PrintProcessor::printPage(PageItemDesignIntf::Ptr page)
 {
-#if (QT_VERSION < QT_VERSION_CHECK(5, 15, 1))
-    if (!m_firstPage && !m_painter->isActive()) return false;
-    PageDesignIntf* backupPage = dynamic_cast<PageDesignIntf*>(page->scene());
+    if (m_pdfWriter)
+        return printPdfPage(page);
+    return printPrinterPage(page);
+}
 
-    QPointF backupPagePos = page->pos();
-    page->setPos(0,0);
-    m_renderPage.setPageItem(page);
+bool PrintProcessor::printPrinterPage(PageItemDesignIntf::Ptr page)
+{
+    if (!m_firstPage && !m_painter->isActive())
+        return false;
+    PageDesignIntf* backupPage = dynamic_cast<PageDesignIntf*>(page->scene());
+    const QPointF backupPagePos = page->pos();
+    bool success = false;
+    try {
+        page->setPos(0, 0);
+        m_renderPage.setPageItem(page);
+        success = renderPrinterPage(page);
+    } catch (...) {
+        restoreRenderedPage(m_renderPage, backupPage, page, backupPagePos);
+        throw;
+    }
+    restoreRenderedPage(m_renderPage, backupPage, page, backupPagePos);
+    return success;
+}
+
+bool PrintProcessor::renderPrinterPage(PageItemDesignIntf::Ptr page)
+{
+#if (QT_VERSION < QT_VERSION_CHECK(5, 15, 1))
     m_renderPage.setSceneRect(m_renderPage.pageItem()->mapToScene(m_renderPage.pageItem()->rect()).boundingRect());
     initPrinter(m_renderPage.pageItem());
 
@@ -1877,16 +1958,7 @@ bool PrintProcessor::printPage(PageItemDesignIntf::Ptr page)
             m_renderPage.render(m_painter);
         }
     }
-    page->setPos(backupPagePos);
-    m_renderPage.removePageItem(page);
-    if (backupPage) backupPage->reactivatePageItem(page);
 #else
-    if (!m_firstPage && !m_painter->isActive()) return false;
-    PageDesignIntf* backupPage = dynamic_cast<PageDesignIntf*>(page->scene());
-
-    QPointF backupPagePos = page->pos();
-    page->setPos(0,0);
-    m_renderPage.setPageItem(page);
     m_renderPage.setSceneRect(m_renderPage.pageItem()->mapToScene(m_renderPage.pageItem()->rect()).boundingRect());
     initPrinter(m_renderPage.pageItem());
 
@@ -1940,11 +2012,115 @@ bool PrintProcessor::printPage(PageItemDesignIntf::Ptr page)
             m_renderPage.render(m_painter);
         }
     }
-    page->setPos(backupPagePos);
-    m_renderPage.removePageItem(page);
-    if (backupPage) backupPage->reactivatePageItem(page);
 #endif
     return true;
+}
+
+bool PrintProcessor::printPdfPage(PageItemDesignIntf::Ptr page)
+{
+    if (!m_firstPage && !m_painter->isActive())
+        return false;
+    PageDesignIntf* backupPage = dynamic_cast<PageDesignIntf*>(page->scene());
+    const QPointF backupPagePos = page->pos();
+    bool success = false;
+    try {
+        page->setPos(0, 0);
+        m_renderPage.setPageItem(page);
+        success = renderPdfPage(page);
+    } catch (...) {
+        restoreRenderedPage(m_renderPage, backupPage, page, backupPagePos);
+        throw;
+    }
+    restoreRenderedPage(m_renderPage, backupPage, page, backupPagePos);
+    return success;
+}
+
+bool PrintProcessor::renderPdfPage(PageItemDesignIntf::Ptr page)
+{
+    m_renderPage.setSceneRect(m_renderPage.pageItem()->mapToScene(m_renderPage.pageItem()->rect()).boundingRect());
+    initPdfWriter(m_renderPage.pageItem());
+
+    if (!m_firstPage){
+        if (!m_pdfWriter->newPage())
+            return false;
+    } else {
+        m_painter = new QPainter(m_pdfWriter);
+        if (!m_painter->isActive()) return false;
+        m_firstPage = false;
+    }
+
+    const QPageLayout layout = m_pdfWriter->pageLayout();
+    const QMarginsF margins = layout.margins(QPageLayout::Millimeter);
+    QRectF printerPageRect = layout.paintRect(QPageLayout::Millimeter);
+    printerPageRect = QRectF(0,0,(printerPageRect.size().width() + margins.right() + margins.left()) * page->unitFactor(),
+                                 (printerPageRect.size().height() + margins.bottom() + margins.top()) * page->unitFactor());
+    if (page->printBehavior() == PageItemDesignIntf::Split && layout.pageSize() != QPageSize((QPageSize::PageSizeId)page->pageSize()) &&
+        printerPageRect.width() < page->geometry().width())
+    {
+        qreal pageWidth = page->geometry().width();
+        qreal pageHeight =  page->geometry().height();
+        QRectF currentPrintingRect = printerPageRect;
+        qreal curHeight = 0;
+        qreal curWidth = 0;
+        bool first = true;
+        while (pageHeight > 0){
+            while (curWidth < pageWidth){
+                if (!first) {
+                    if (!m_pdfWriter->newPage())
+                        return false;
+                } else {
+                    first = false;
+                }
+                m_renderPage.render(m_painter, layout.paintRect(QPageLayout::Millimeter), currentPrintingRect);
+                currentPrintingRect.adjust(printerPageRect.size().width(), 0, printerPageRect.size().width(), 0);
+                curWidth += printerPageRect.size().width();
+            }
+            pageHeight -= printerPageRect.size().height();
+            curHeight += printerPageRect.size().height();
+            currentPrintingRect = printerPageRect;
+            currentPrintingRect.adjust(0, curHeight, 0, curHeight);
+            curWidth = 0;
+        }
+    } else {
+        if (page->getSetPageSizeToPrinter()){
+            QRectF source = page->geometry();
+            QSizeF inchSize = source.size() / (100 * 2.54);
+            QRectF target = QRectF(QPoint(0,0), inchSize * m_pdfWriter->resolution());
+            m_renderPage.render(m_painter, target, source);
+        } else {
+            m_renderPage.render(m_painter);
+        }
+    }
+    return true;
+}
+
+void PrintProcessor::initPdfWriter(PageItemDesignIntf* page)
+{
+    QPageLayout layout = m_pdfLayout;
+    if (page->oldPrintMode()){
+        layout.setMode(QPageLayout::StandardMode);
+        layout.setUnits(QPageLayout::Millimeter);
+        layout.setMargins(QMarginsF(page->leftMargin(), page->topMargin(), page->rightMargin(), page->bottomMargin()));
+        layout.setOrientation((QPageLayout::Orientation)page->pageOrientation());
+        QSizeF pageSize = (page->pageOrientation()==PageItemDesignIntf::Landscape)?
+                   QSizeF(page->sizeMM().height(),page->sizeMM().width()):
+                   page->sizeMM();
+        layout.setPageSize(QPageSize(pageSize, QPageSize::Millimeter));
+    } else {
+        layout.setMode(page->fullPage() ? QPageLayout::FullPageMode : QPageLayout::StandardMode);
+        if (page->dropPrinterMargins())
+            layout.setMargins(QMarginsF(0, 0, 0, 0));
+        layout.setOrientation((QPageLayout::Orientation)page->pageOrientation());
+        if (page->pageSize() == PageItemDesignIntf::Custom){
+            QSizeF pageSize = (page->pageOrientation()==PageItemDesignIntf::Landscape)?
+                        QSizeF(page->sizeMM().height(),page->sizeMM().width()):
+                        page->sizeMM();
+            layout.setPageSize(QPageSize(pageSize, QPageSize::Millimeter));
+        } else {
+            layout.setPageSize(QPageSize((QPageSize::PageSizeId)page->pageSize()));
+        }
+    }
+    m_pdfWriter->setPageLayout(layout);
 }
 
 void PrintProcessor::initPrinter(PageItemDesignIntf* page)

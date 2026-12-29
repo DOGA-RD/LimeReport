@@ -709,9 +709,9 @@ void PageItemDesignIntf::setPageOrientation(PageItemDesignIntf::Orientation valu
 QSizeF PageItemDesignIntf::getRectByPageSize(const PageSize& size)
 {
     if (size != Custom) {
+#if (QT_VERSION < QT_VERSION_CHECK(5, 15, 1))
         QPrinter printer;
         printer.setOutputFormat(QPrinter::PdfFormat);
-#if (QT_VERSION < QT_VERSION_CHECK(5, 15, 1))
         printer.setOrientation((QPrinter::Orientation)pageOrientation());
         printer.setPaperSize((QPrinter::PageSize)size);
         return QSizeF(printer.paperSize(QPrinter::Millimeter).width() * 10,
@@ -723,11 +723,6 @@ QSizeF PageItemDesignIntf::getRectByPageSize(const PageSize& size)
         qreal height = pageSize.size(QPageSize::Millimeter).height() * 10;
         return QSizeF(pageOrientation() == Portrait ? width : height,
                       pageOrientation() == Portrait ? height : width);
-
-//        printer.setPageOrientation((QPageLayout::Orientation)pageOrientation());
-//        printer.setPageSize(QPageSize((QPageSize::PageSizeId)size));
-//        return QSizeF(printer.pageLayout().pageSize().size(QPageSize::Millimeter).width() * 10,
-//                      printer.pageLayout().pageSize().size(QPageSize::Millimeter).height() * 10);
 #endif
     }
 

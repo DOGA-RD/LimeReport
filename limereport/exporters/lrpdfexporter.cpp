@@ -1,4 +1,4 @@
-#include <QPrinter>
+#include <QPdfWriter>
 
 #include "lrpdfexporter.h"
 #include "lrexportersfactory.h"
@@ -22,17 +22,16 @@ PDFExporter::PDFExporter(ReportEnginePrivate *parent) : QObject(parent), m_repor
 bool PDFExporter::exportPages(ReportPages pages, const QString &fileName, const QMap<QString, QVariant> &params)
 {
     Q_UNUSED(params);
-    if (!fileName.isEmpty()){
-        QPrinter printer;
-        printer.setOutputFileName(fileName);
-        printer.setOutputFormat(QPrinter::PdfFormat);
-        if (!pages.isEmpty()){
-            m_reportEngine->printPages(pages, &printer);
-        }
-        m_reportEngine->emitPrintedToPDF(fileName);
-        return true;
+    if (fileName.isEmpty())
+        return false;
+    QPdfWriter writer(fileName);
+    bool success = true;
+    if (!pages.isEmpty()){
+        success = m_reportEngine->printPagesToPdf(pages, &writer);
     }
-    return false;
+    if (success)
+        m_reportEngine->emitPrintedToPDF(fileName);
+    return success;
 }
 
 }
