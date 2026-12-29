@@ -31,6 +31,7 @@
 #define LRDATADESIGNINTF_H
 
 #include <QObject>
+#include <QHash>
 #include <QMap>
 #include <QAbstractItemModel>
 #include <QStandardItemModel>
@@ -400,11 +401,14 @@ signals:
     void modelStateChanged();
 private slots:
     void slotModelDestroed();
+    void slotModelReset();
+    void slotInvalidateColumnCache();
 private:
     QAbstractItemModel* m_model;
     bool m_owned;
     int  m_curRow;
     QString m_lastError;
+    QHash<QString, int> m_columnIndexCache;
 };
 
 class CallbackDatasource :public ICallbackDatasource, public IDataSource {

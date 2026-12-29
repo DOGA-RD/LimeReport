@@ -200,7 +200,12 @@ ModelToDataSource::ModelToDataSource(QAbstractItemModel* model, bool owned)
             if (model->rowCount() <= 0) break;
         }
         connect(model, SIGNAL(destroyed()), this, SLOT(slotModelDestroed()));
-        connect(model, SIGNAL(modelReset()), this, SIGNAL(modelStateChanged()));
+        connect(model, SIGNAL(modelReset()), this, SLOT(slotModelReset()));
+        connect(model, SIGNAL(headerDataChanged(Qt::Orientation,int,int)), this, SLOT(slotInvalidateColumnCache()));
+        connect(model, SIGNAL(columnsInserted(QModelIndex,int,int)), this, SLOT(slotInvalidateColumnCache()));
+        connect(model, SIGNAL(columnsRemoved(QModelIndex,int,int)), this, SLOT(slotInvalidateColumnCache()));
+        connect(model, SIGNAL(layoutChanged(QList<QPersistentModelIndex>,QAbstractItemModel::LayoutChangeHint)), this, SLOT(slotInvalidateColumnCache()));
+        connect(model, SIGNAL(columnsMoved(QModelIndex,int,int,QModelIndex,int)), this, SLOT(slotInvalidateColumnCache()));
     }
 }
 
@@ -274,9 +279,14 @@ QVariant ModelToDataSource::dataByRowIndex(const QString &columnName, int rowInd
 
 QVariant ModelToDataSource::dataByKeyField(const QString& columnName, const QString& keyColumnName, QVariant keyData)
 {
-   for( int i=0; i < m_model->rowCount(); ++i ){
-      if (m_model->data(m_model->index(i, columnIndexByName(keyColumnName))) == keyData){
-          return m_model->data(m_model->index(i, columnIndexByName(columnName)));
+   if (isInvalid()) return QVariant();
+   const int keyIndex = columnIndexByName(keyColumnName);
+   const int valueIndex = columnIndexByName(columnName);
+   if (keyIndex < 0 || valueIndex < 0) return QVariant();
+   const int rows = m_model->rowCount();
+   for( int i=0; i < rows; ++i ){
+      if (m_model->data(m_model->index(i, keyIndex)) == keyData){
+          return m_model->data(m_model->index(i, valueIndex));
       }
    }
    return QVariant();
@@ -300,14 +310,17 @@ QString ModelToDataSource::columnNameByIndex(int columnIndex)
 int ModelToDataSource::columnIndexByName(QString name)
 {
     if (isInvalid()) return 0;
-    for(int i=0;i<m_model->columnCount();i++){
-        QString columnName = m_model->headerData(i,Qt::Horizontal, Qt::UserRole).isValid()?
-                    m_model->headerData(i,Qt::Horizontal, Qt::UserRole).toString():
-                    m_model->headerData(i,Qt::Horizontal).toString();
-        if (columnName.compare(name,Qt::CaseInsensitive)==0)
-            return i;
+    if (m_columnIndexCache.isEmpty()){
+        const int columns = m_model->columnCount();
+        for(int i=0;i<columns;i++){
+            const QVariant userData = m_model->headerData(i,Qt::Horizontal, Qt::UserRole);
+            const QString columnName = userData.isValid()? userData.toString(): m_model->headerData(i,Qt::Horizontal).toString();
+            const QString key = columnName.toLower();
+            if (!m_columnIndexCache.contains(key))
+                m_columnIndexCache.insert(key, i);
+        }
     }
-    return -1;
+    return m_columnIndexCache.value(name.toLower(), -1);
 }
 
 QString ModelToDataSource::lastError()
@@ -335,7 +348,20 @@ bool ModelToDataSource::isInvalid() const
 void ModelToDataSource::slotModelDestroed()
 {
     m_model = 0;
+    m_columnIndexCache.clear();
     m_lastError = tr("model is destroyed");
+    emit modelStateChanged();
+}
+
+void ModelToDataSource::slotModelReset()
+{
+    m_columnIndexCache.clear();
+    emit modelStateChanged();
+}
+
+void ModelToDataSource::slotInvalidateColumnCache()
+{
+    m_columnIndexCache.clear();
     emit modelStateChanged();
 }
 

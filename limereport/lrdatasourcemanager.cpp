@@ -1671,9 +1671,11 @@ void DataSourceManager::clearUserVariables()
 
 QVariant DataSourceManager::fieldData(const QString &fieldName)
 {
-    if (containsField(fieldName)){
-        IDataSource* ds = dataSource(extractDataSource(fieldName));
-        if (ds) return ds->data(extractFieldName(fieldName));
+    IDataSource* ds = dataSource(extractDataSource(fieldName));
+    if (ds) {
+        const QString field = extractFieldName(fieldName);
+        if (ds->columnIndexByName(field) != -1)
+            return ds->data(field);
     }
     return QVariant();
 }
